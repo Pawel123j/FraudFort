@@ -20,6 +20,24 @@ docker compose up -d
 curl http://localhost:8080/actuator/health
 ```
 
+## Access
+
+Every `/api/**` request needs a JWT bearer token from the configured issuer and audience
+(`FRAUDFORT_JWT_ISSUER_URI`, `FRAUDFORT_JWT_AUDIENCE`). Routes are allow-listed in
+`SecurityConfig`; anything not listed is denied.
+
+| Route | Needs |
+|---|---|
+| `POST /api/v1/transactions` | scope `transactions:write` |
+| `GET /api/v1/transactions`, `GET /api/v1/transactions/{id}` | scope `transactions:read` (`transactions:analyst` additionally lifts the own-transactions filter) |
+| `GET /actuator/health`, `/actuator/health/**`, `/actuator/info` | nothing (public probes) |
+| `GET /actuator/metrics/**`, `/actuator/prometheus` | scope `metrics:read` |
+| anything else (other paths, `PUT`/`DELETE`, …) | denied |
+
+Status codes: `401` when no token or an invalid token is sent, `403` when a valid token
+lacks the scope or the route is not allow-listed. An invalid token is rejected with `401`
+**even on the public probes**, so probes should send no `Authorization` header at all.
+
 ## Scoring service call
 
 `POST /api/v1/transactions` scores each transaction synchronously by calling the

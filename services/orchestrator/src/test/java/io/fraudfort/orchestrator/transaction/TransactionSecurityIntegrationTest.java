@@ -4,13 +4,17 @@ import io.fraudfort.orchestrator.scoring.ScoreResult;
 import io.fraudfort.orchestrator.scoring.ScoringClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -26,6 +30,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -117,6 +122,71 @@ class TransactionSecurityIntegrationTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/actuator/metrics").with(client("prometheus", "metrics:read")))
                 .andExpect(status().isOk());
+    }
+
+    /**
+     * Access matrix of SecurityConfig#apiSecurity: protected API routes, the public probes
+     * and the deny-all fallback, per caller. 401 = no/invalid credentials, 403 = valid token
+     * without the required scope or a route outside the allowlist. Other codes mean the
+     * request got past security (404: the {id} does not exist). An invalid bearer token is
+     * rejected even on public routes: public means "no credentials needed", not "bad
+     * credentials ignored".
+     */
+    @ParameterizedTest(name = "{0} {1} as {2} -> {3}")
+    @CsvSource({
+            // protected API: scope decides
+            "GET,    /api/v1/transactions,           anonymous, 401",
+            "GET,    /api/v1/transactions,           bad-token, 401",
+            "GET,    /api/v1/transactions,           no-scope,  403",
+            "GET,    /api/v1/transactions,           read,      200",
+            "GET,    /api/v1/transactions,           write,     403",
+            "GET,    /api/v1/transactions/{id},      anonymous, 401",
+            "GET,    /api/v1/transactions/{id},      read,      404",
+            "GET,    /api/v1/transactions/{id},      write,     403",
+            "POST,   /api/v1/transactions,           anonymous, 401",
+            "POST,   /api/v1/transactions,           bad-token, 401",
+            "POST,   /api/v1/transactions,           read,      403",
+            "POST,   /api/v1/transactions,           write,     201",
+            // methods and paths outside the allowlist, whatever the scope
+            "PUT,    /api/v1/transactions/{id},      write,     403",
+            "DELETE, /api/v1/transactions/{id},      write,     403",
+            "DELETE, /api/v1/transactions/{id},      anonymous, 401",
+            "GET,    /api/v1/transactions/{id}/x,    read,      403",
+            "GET,    /api/v1/other,                  read,      403",
+            "GET,    /actuator,                      read,      403",
+            "GET,    /actuator/env,                  anonymous, 401",
+            // public probes
+            "GET,    /actuator/health,               anonymous, 200",
+            "GET,    /actuator/health/liveness,      anonymous, 200",
+            "GET,    /actuator/health/readiness,     anonymous, 200",
+            "GET,    /actuator/info,                 anonymous, 200",
+            "GET,    /actuator/health,               no-scope,  200",
+            "GET,    /actuator/health,               bad-token, 401",
+            // metrics: dedicated scope
+            "GET,    /actuator/metrics,              anonymous, 401",
+            "GET,    /actuator/metrics,              write,     403",
+            "GET,    /actuator/metrics,              metrics,   200",
+            "GET,    /actuator/prometheus,           read,      403"
+    })
+    void accessMatrix(String method, String path, String caller, int expectedStatus) throws Exception {
+        MockHttpServletRequestBuilder request = request(HttpMethod.valueOf(method),
+                path.replace("{id}", "00000000-0000-0000-0000-000000000001"));
+        if (method.equals("POST") || method.equals("PUT")) {
+            request.contentType(MediaType.APPLICATION_JSON).content("""
+                    {"cardId":"card-9","customerId":"cust-9","amount":10.00,"currency":"EUR",
+                     "merchantCategory":"5411","country":"PL","occurredAt":"2026-06-10T08:00:00Z"}""");
+        }
+        switch (caller) {
+            case "anonymous" -> { }
+            case "bad-token" -> request.header("Authorization", "Bearer not-a-jwt");
+            case "no-scope" -> request.with(client("client-a"));
+            case "read" -> request.with(client("client-a", "transactions:read"));
+            case "write" -> request.with(client("client-a", "transactions:write"));
+            case "metrics" -> request.with(client("prometheus", "metrics:read"));
+            default -> throw new IllegalArgumentException(caller);
+        }
+
+        mockMvc.perform(request).andExpect(status().is(expectedStatus));
     }
 
     @Test
