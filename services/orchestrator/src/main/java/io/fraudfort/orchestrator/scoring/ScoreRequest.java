@@ -12,6 +12,12 @@ import java.util.UUID;
  * snake_case wire contract (see services/scoring/app/schemas.py). Explicit
  * {@code @JsonProperty} is used rather than a naming strategy so it is honored
  * regardless of the Jackson version backing the HTTP client.
+ *
+ * <p>{@code amount} is the validated API amount in major units of {@code currency}
+ * (e.g. {@code 129.90} EUR, not {@code 12990} cents), passed through unscaled and
+ * serialized as a JSON number from {@link BigDecimal#toString()} — so
+ * {@code 1000.0000} or {@code 1E+3} may appear on the wire. The scoring service
+ * reads it as a float in the same unit.
  */
 public record ScoreRequest(
         @JsonProperty("transaction_id") UUID transactionId,

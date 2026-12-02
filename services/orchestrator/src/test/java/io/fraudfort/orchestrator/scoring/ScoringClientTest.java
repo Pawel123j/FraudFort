@@ -3,6 +3,8 @@ package io.fraudfort.orchestrator.scoring;
 import io.fraudfort.orchestrator.transaction.Transaction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -14,7 +16,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.client.ExpectedCount.once;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -27,6 +31,11 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
  * client is built from, so we assert on the exact request and drive responses.
  */
 class ScoringClientTest {
+
+    /** Smallest body the Python ScoreResponse can produce: its three required fields. */
+    private static final String MINIMAL_RESPONSE = """
+            {"fraud_score": 0.3, "model_version": "heuristic-0.1.0", "scored_at": "2026-06-10T02:30:00Z"}
+            """;
 
     private MockRestServiceServer server;
     private ScoringClient client;
@@ -77,11 +86,39 @@ class ScoringClientTest {
         server.verify();
     }
 
+    /**
+     * The amount crosses the wire in the same unit the API accepted it in (major units
+     * of {@code currency}), as an unquoted JSON number with the BigDecimal's scale kept.
+     * Distinguishes it from a minor-unit (100000) or string ("1000.0000") encoding,
+     * either of which the scoring service would read differently.
+     */
+    @ParameterizedTest
+    @CsvSource({
+            "1000.0000, \"amount\":1000.0000",
+            "999.9999,  \"amount\":999.9999",
+            "129.90,    \"amount\":129.90",
+            "1E+3,      \"amount\":1E+3"
+    })
+    void sendsAmountUnchangedInMajorUnitsAsJsonNumber(String amount, String expectedWireFragment) {
+        server.expect(requestTo("http://scoring.test/score"))
+                .andExpect(content().string(containsString(expectedWireFragment)))
+                .andExpect(content().string(containsString("\"currency\":\"EUR\"")))
+                .andRespond(withSuccess(MINIMAL_RESPONSE, MediaType.APPLICATION_JSON));
+
+        client.score(sampleTransaction(new BigDecimal(amount)));
+
+        server.verify();
+    }
+
     private Transaction sampleTransaction() {
+        return sampleTransaction(new BigDecimal("7500.00"));
+    }
+
+    private Transaction sampleTransaction(BigDecimal amount) {
         return new Transaction(
                 UUID.randomUUID(),
                 "client-test", "card-9", "cust-9",
-                new BigDecimal("7500.00"), "EUR", "7995", "PL",
+                amount, "EUR", "7995", "PL",
                 null, Instant.parse("2026-06-10T02:30:00Z"));
     }
 }

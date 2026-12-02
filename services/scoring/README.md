@@ -37,6 +37,12 @@ Response:
 }
 ```
 
+`amount` is in **major units** of `currency` (`129.90` EUR, not `12990` cents) — the
+same value the orchestrator API accepts, passed through unchanged as a JSON number
+(the orchestrator may send `1000.0000` or `1E+3`; both mean 1000). The heuristic
+amount thresholds below are compared against this number as-is, regardless of
+currency.
+
 Unknown fields and malformed values return `422` (the request model is `extra="forbid"`).
 
 ### `GET /health`
