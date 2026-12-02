@@ -102,3 +102,12 @@ def test_amount_is_read_in_major_units_as_sent_by_orchestrator(
     assert response.status_code == 200
     assert response.json()["fraud_score"] == expected_score
     assert response.json()["reasons"] == expected_reasons
+
+
+def test_response_contract_requires_score_version_and_timestamp(client: TestClient) -> None:
+    # The orchestrator treats a body without `fraud_score` as UNAVAILABLE and
+    # `reasons` as optional; this pins the Python side of that agreement.
+    schema = client.get("/openapi.json").json()["components"]["schemas"]["ScoreResponse"]
+
+    assert set(schema["required"]) == {"fraud_score", "model_version", "scored_at"}
+    assert "reasons" in schema["properties"]

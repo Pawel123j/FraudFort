@@ -37,6 +37,10 @@ Response:
 }
 ```
 
+`fraud_score`, `model_version` and `scored_at` are always present; `reasons` may be
+empty. The orchestrator treats a `2xx` body without a numeric `fraud_score` (missing or
+`null`) like an outage — `scoringStatus = UNAVAILABLE` — never as a score of `0.0`.
+
 `amount` is in **major units** of `currency` (`129.90` EUR, not `12990` cents) — the
 same value the orchestrator API accepts, passed through unchanged as a JSON number
 (the orchestrator may send `1000.0000` or `1E+3`; both mean 1000). The heuristic

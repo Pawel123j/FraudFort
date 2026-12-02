@@ -5,6 +5,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -82,6 +83,45 @@ class ScoringClientTest {
         assertThat(result.available()).isFalse();
         assertThat(result.status()).isEqualTo("UNAVAILABLE");
         assertThat(result.fraudScore()).isNull();
+        assertThat(result.reasons()).isEmpty();
+        server.verify();
+    }
+
+    /** {@code reasons} has a default on the Python side, so it may be absent. */
+    @Test
+    void minimalResponseWithoutReasonsIsScored() {
+        server.expect(requestTo("http://scoring.test/score"))
+                .andRespond(withSuccess(MINIMAL_RESPONSE, MediaType.APPLICATION_JSON));
+
+        ScoreResult result = client.score(sampleTransaction());
+
+        assertThat(result.status()).isEqualTo("SCORED");
+        assertThat(result.fraudScore()).isEqualTo(0.3);
+        assertThat(result.modelVersion()).isEqualTo("heuristic-0.1.0");
+        assertThat(result.reasons()).isEmpty();
+        server.verify();
+    }
+
+    /**
+     * A 2xx body without a usable {@code fraud_score} is not a score. It must take the
+     * same fallback as an outage — never become SCORED with 0.0 ("no risk"), which is
+     * what a lenient mapper would produce for the primitive {@code double} field.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"model_version\": \"heuristic-0.1.0\", \"reasons\": [], \"scored_at\": \"2026-06-10T02:30:00Z\"}",
+            "{\"fraud_score\": null, \"model_version\": \"heuristic-0.1.0\", \"scored_at\": \"2026-06-10T02:30:00Z\"}",
+            "{}"
+    })
+    void responseWithoutFraudScoreFallsBackToUnavailable(String body) {
+        server.expect(requestTo("http://scoring.test/score"))
+                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+        ScoreResult result = client.score(sampleTransaction());
+
+        assertThat(result.status()).isEqualTo("UNAVAILABLE");
+        assertThat(result.fraudScore()).isNull();
+        assertThat(result.modelVersion()).isNull();
         assertThat(result.reasons()).isEmpty();
         server.verify();
     }
