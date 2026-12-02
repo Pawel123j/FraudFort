@@ -82,11 +82,21 @@ public class SecurityConfig {
         return decoder;
     }
 
-    /** Issuer, expiry/not-before (default validators) and audience must all match. */
+    /** Longest subject that fits transactions.client_id (V2 migration: varchar(255)). */
+    static final int MAX_SUBJECT_LENGTH = 255;
+
+    /**
+     * Issuer, expiry/not-before (default validators) and audience must all match, and the
+     * subject must be usable as the data owner: present, not blank, at most 255 characters.
+     * Without this a token lacking a usable {@code sub} passed authentication and failed later
+     * with a 500 (ClientPrincipal / database) instead of a 401.
+     */
     static OAuth2TokenValidator<Jwt> tokenValidator(String issuer, String audience) {
         OAuth2TokenValidator<Jwt> audienceValidator = new JwtClaimValidator<Collection<String>>(
                 "aud", aud -> aud != null && aud.contains(audience));
+        OAuth2TokenValidator<Jwt> subjectValidator = new JwtClaimValidator<Object>(
+                "sub", sub -> sub instanceof String s && !s.isBlank() && s.length() <= MAX_SUBJECT_LENGTH);
         return new DelegatingOAuth2TokenValidator<>(
-                JwtValidators.createDefaultWithIssuer(issuer), audienceValidator);
+                JwtValidators.createDefaultWithIssuer(issuer), audienceValidator, subjectValidator);
     }
 }

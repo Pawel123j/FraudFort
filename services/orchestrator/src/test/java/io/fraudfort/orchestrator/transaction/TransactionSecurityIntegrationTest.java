@@ -94,6 +94,25 @@ class TransactionSecurityIntegrationTest {
                 .andExpect(jsonPath("$.content[0].id").value(org.hamcrest.Matchers.not(ownedByB.getId().toString())));
     }
 
+    /**
+     * Two synthetic clients with identical card/customer data stay separate: each sees only
+     * its own rows, and the page metadata counts only those rows too (no cross-client count
+     * leak). The owner key is the exact JWT subject, so "CLIENT-A" is a different client.
+     */
+    @Test
+    void twoClientsWithIdenticalDataSeeOnlyTheirOwnRecords() throws Exception {
+        mockMvc.perform(get("/api/v1/transactions").with(client("client-a", "transactions:read")))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content", hasSize(1)));
+        mockMvc.perform(get("/api/v1/transactions").with(client("client-b", "transactions:read")))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(ownedByB.getId().toString()));
+        mockMvc.perform(get("/api/v1/transactions").with(client("CLIENT-A", "transactions:read")))
+                .andExpect(jsonPath("$.totalElements").value(0));
+        mockMvc.perform(get("/api/v1/transactions/" + ownedByB.getId()).with(client("CLIENT-B", "transactions:read")))
+                .andExpect(status().isNotFound());
+    }
+
     @Test
     void analystReadsAcrossClients() throws Exception {
         mockMvc.perform(get("/api/v1/transactions").with(client("soc-1", "transactions:read", "transactions:analyst")))

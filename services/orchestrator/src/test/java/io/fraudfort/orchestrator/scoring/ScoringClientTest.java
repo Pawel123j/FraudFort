@@ -18,6 +18,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.client.ExpectedCount.once;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
@@ -54,6 +55,10 @@ class ScoringClientTest {
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(jsonPath("$.card_id").value("card-9"))
                 .andExpect(jsonPath("$.merchant_category").value("7995"))
+                // the API client that owns the transaction is not part of the scoring contract
+                .andExpect(jsonPath("$.client_id").doesNotExist())
+                .andExpect(jsonPath("$.clientId").doesNotExist())
+                .andExpect(content().string(not(containsString("client-test"))))
                 .andRespond(withSuccess("""
                         {
                           "fraud_score": 0.82,

@@ -34,6 +34,11 @@ Every `/api/**` request needs a JWT bearer token from the configured issuer and 
 | `GET /actuator/metrics/**`, `/actuator/prometheus` | scope `metrics:read` |
 | anything else (other paths, `PUT`/`DELETE`, …) | denied |
 
+The token's `sub` identifies the client that owns the data: a client sees only the
+transactions it created (exact, case-sensitive match), and list counts (`totalElements`)
+include only those. A token without a `sub`, with a blank one, or with one longer than
+255 characters is an invalid token.
+
 Status codes: `401` when no token or an invalid token is sent, `403` when a valid token
 lacks the scope or the route is not allow-listed. An invalid token is rejected with `401`
 **even on the public probes**, so probes should send no `Authorization` header at all.
