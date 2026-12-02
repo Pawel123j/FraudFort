@@ -3,9 +3,12 @@ package io.fraudfort.orchestrator.scoring;
 import io.fraudfort.orchestrator.transaction.Transaction;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -128,6 +131,55 @@ class ScoringClientTest {
         assertThat(result.fraudScore()).isNull();
         assertThat(result.modelVersion()).isNull();
         assertThat(result.reasons()).isEmpty();
+        server.verify();
+    }
+
+    /**
+     * Trust boundary, privacy: a scorer error body is not written to the log. On contract
+     * drift FastAPI answers 422 and echoes the whole request (card_id, customer_id, ...) as
+     * "input"; logging it would copy those identifiers into the logs for every transaction.
+     */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void scorerErrorBodyIsNotLogged(CapturedOutput output) {
+        server.expect(requestTo("http://scoring.test/score"))
+                .andRespond(withStatus(HttpStatus.UNPROCESSABLE_CONTENT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("""
+                                {"detail":[{"type":"missing","loc":["body","card_id"],"msg":"Field required",
+                                  "input":{"card_id_renamed":"tok_card_SYNTHETIC_42","customer_id":"cust-syn-7"}}]}
+                                """));
+
+        ScoreResult result = client.score(sampleTransaction());
+
+        assertThat(result.status()).isEqualTo("UNAVAILABLE");
+        assertThat(output.getAll())
+                .contains("Scoring service unavailable", "422")
+                .doesNotContain("tok_card_SYNTHETIC_42", "cust-syn-7", "card-9", "cust-9");
+        server.verify();
+    }
+
+    /**
+     * Trust boundary, integrity: the contract says fraud_score is a probability in [0, 1].
+     * A value outside it is not a score the decision engine may act on.
+     */
+    @ParameterizedTest
+    @CsvSource({
+            "0.0,    SCORED",
+            "1.0,    SCORED",
+            "1.0001, UNAVAILABLE",
+            "1.7,    UNAVAILABLE",
+            "-0.1,   UNAVAILABLE"
+    })
+    void fraudScoreOutsideUnitIntervalIsNotAScore(String score, String expectedStatus) {
+        server.expect(requestTo("http://scoring.test/score"))
+                .andRespond(withSuccess("""
+                        {"fraud_score": %s, "model_version": "heuristic-0.1.0", "scored_at": "2026-06-10T02:30:00Z"}
+                        """.formatted(score), MediaType.APPLICATION_JSON));
+
+        ScoreResult result = client.score(sampleTransaction());
+
+        assertThat(result.status()).isEqualTo(expectedStatus);
         server.verify();
     }
 

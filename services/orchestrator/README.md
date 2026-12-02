@@ -85,6 +85,12 @@ transaction is still stored and returned with `"scoringStatus": "UNAVAILABLE"` a
 So a slow scorer adds at most about `connect-timeout + read-timeout` (≈ 1.2 s by
 default) to the create request.
 
+The scorer is treated as a separate trust zone: a `fraud_score` outside `[0, 1]` is not
+accepted (the transaction is returned as `UNAVAILABLE`), and scorer error bodies are never
+logged — on contract drift FastAPI's `422` body echoes the request (`card_id`,
+`customer_id`, …). The fallback log line names only the transaction id and the failure
+type, e.g. `Cause: HTTP 422 (UnprocessableContent)`.
+
 Timeouts are `java.time.Duration` values. Always give a unit (`ms`, `s`, or ISO-8601
 such as `PT2S`): a **bare number is read as milliseconds**, so
 `FRAUDFORT_SCORING_READ_TIMEOUT=2` means 2 ms — every call would then time out and
