@@ -5,6 +5,9 @@ import io.fraudfort.orchestrator.scoring.ScoringClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -19,16 +22,22 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -118,6 +127,63 @@ class TransactionApiIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Validation failed"))
                 .andExpect(jsonPath("$.errors").isArray());
+    }
+
+    /**
+     * The smallest invalid document: well-formed JSON, every required field missing.
+     * The error list is complete and sorted, so the body is deterministic.
+     */
+    @Test
+    void emptyObjectReturnsSortedValidationProblem() throws Exception {
+        mockMvc.perform(post("/api/v1/transactions").with(client(CLIENT, "transactions:write"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.title").value("Validation failed"))
+                .andExpect(jsonPath("$.instance").value("/api/v1/transactions"))
+                .andExpect(jsonPath("$.errors").value(contains(
+                        "amount: must not be null",
+                        "cardId: must not be blank",
+                        "country: must not be blank",
+                        "currency: must not be blank",
+                        "customerId: must not be blank",
+                        "merchantCategory: must not be blank",
+                        "occurredAt: must not be null")));
+    }
+
+    /**
+     * A document that cannot be read at all gets the same problem+json shape as a
+     * validation failure (not the container's default error page), names the field when
+     * one is known, and never echoes parser internals such as Java class names.
+     */
+    @ParameterizedTest(name = "[{index}] {0}")
+    @MethodSource("unreadableDocuments")
+    void unreadableDocumentReturnsMalformedBodyProblem(String body, List<String> expectedErrors) throws Exception {
+        mockMvc.perform(post("/api/v1/transactions").with(client(CLIENT, "transactions:write"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.title").value("Malformed request body"))
+                .andExpect(jsonPath("$.instance").value("/api/v1/transactions"))
+                .andExpect(jsonPath("$.errors").value(expectedErrors.isEmpty() ? empty() : contains(expectedErrors.toArray())))
+                .andExpect(content().string(not(containsString("io.fraudfort"))))
+                .andExpect(content().string(not(containsString("jackson"))));
+    }
+
+    static Stream<Arguments> unreadableDocuments() {
+        String valid = """
+                {"cardId":"tok_card_1","customerId":"c-001","amount":129.90,"currency":"EUR",
+                 "merchantCategory":"5411","country":"PL","occurredAt":"2026-06-10T12:34:56Z"}""";
+        return Stream.of(
+                Arguments.of("{", List.of()),
+                Arguments.of("", List.of()),
+                Arguments.of("[]", List.of()),
+                Arguments.of(valid.replace("129.90", "\"abc\""), List.of("amount: invalid value")),
+                Arguments.of(valid.replace("2026-06-10T12:34:56Z", "yesterday"), List.of("occurredAt: invalid value")));
     }
 
     @Test

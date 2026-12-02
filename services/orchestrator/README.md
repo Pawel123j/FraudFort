@@ -38,6 +38,20 @@ Status codes: `401` when no token or an invalid token is sent, `403` when a vali
 lacks the scope or the route is not allow-listed. An invalid token is rejected with `401`
 **even on the public probes**, so probes should send no `Authorization` header at all.
 
+## Error responses
+
+Every `400` caused by the request document is an RFC 9457 problem
+(`Content-Type: application/problem+json`) with `status`, `title`, `detail`, `instance`
+and an `errors` list of `"<field>: <message>"` strings:
+
+| Request body | `title` | `errors` |
+|---|---|---|
+| valid JSON that breaks constraints, e.g. `{}` | `Validation failed` | every violation, sorted, e.g. `["amount: must not be null", "cardId: must not be blank", …]` |
+| a value of the wrong type, e.g. `"amount": "abc"` | `Malformed request body` | `["amount: invalid value"]` |
+| missing, not JSON, or not an object (`{`, `[]`) | `Malformed request body` | `[]` |
+
+Parser messages are not echoed, so no internal class names leak into responses.
+
 ## Scoring service call
 
 `POST /api/v1/transactions` scores each transaction synchronously by calling the
