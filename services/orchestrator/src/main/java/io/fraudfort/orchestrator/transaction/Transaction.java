@@ -8,6 +8,7 @@ import jakarta.persistence.Table;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 @Entity
@@ -72,14 +73,23 @@ public class Transaction {
         this.merchantCategory = merchantCategory;
         this.country = country;
         this.deviceId = deviceId;
-        this.occurredAt = occurredAt;
+        this.occurredAt = toStoredPrecision(occurredAt);
     }
 
     @PrePersist
     void onPersist() {
         if (createdAt == null) {
-            createdAt = Instant.now();
+            createdAt = toStoredPrecision(Instant.now());
         }
+    }
+
+    /**
+     * PostgreSQL {@code timestamp} keeps microseconds and rounds anything finer half-up.
+     * Applying the same rounding before the value is used anywhere keeps the create response,
+     * the scoring request and every later read of the record identical.
+     */
+    static Instant toStoredPrecision(Instant instant) {
+        return instant == null ? null : instant.plusNanos(500).truncatedTo(ChronoUnit.MICROS);
     }
 
     public UUID getId() {

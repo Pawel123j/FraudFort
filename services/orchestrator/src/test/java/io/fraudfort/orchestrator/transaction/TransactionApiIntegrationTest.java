@@ -1,5 +1,6 @@
 package io.fraudfort.orchestrator.transaction;
 
+import com.jayway.jsonpath.JsonPath;
 import io.fraudfort.orchestrator.scoring.ScoreResult;
 import io.fraudfort.orchestrator.scoring.ScoringClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -7,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -27,6 +29,7 @@ import java.util.stream.Stream;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.hamcrest.Matchers.contains;
@@ -184,6 +187,52 @@ class TransactionApiIntegrationTest {
                 Arguments.of("[]", List.of()),
                 Arguments.of(valid.replace("129.90", "\"abc\""), List.of("amount: invalid value")),
                 Arguments.of(valid.replace("2026-06-10T12:34:56Z", "yesterday"), List.of("occurredAt: invalid value")));
+    }
+
+    /**
+     * The create response describes the stored record: a later GET returns the same value for
+     * every record field. Amounts are compared numerically (the column has scale 4, so 129.90
+     * reads back as 129.9000). The score is the one documented difference: it is not persisted
+     * yet (ADR 0004), so GET omits it.
+     */
+    @ParameterizedTest(name = "occurredAt {0}")
+    @CsvSource({
+            "2026-06-10T12:34:56Z,              2026-06-10T12:34:56Z",         // typical: whole seconds
+            "2026-06-10T12:34:56.123456Z,       2026-06-10T12:34:56.123456Z",  // already at storage precision
+            "2026-06-10T12:34:56.123456789Z,    2026-06-10T12:34:56.123457Z",  // nanoseconds: rounded to micros
+            "2026-06-10T12:34:56.1234565Z,      2026-06-10T12:34:56.123457Z",  // exactly half: rounds up
+            "2026-06-10T05:59:59.9999996Z,      2026-06-10T06:00:00Z"          // rounding crosses the second
+    })
+    void createResponseMatchesLaterRead(String sentOccurredAt, String storedOccurredAt) throws Exception {
+        when(scoringClient.score(any()))
+                .thenReturn(ScoreResult.scored(0.2, "heuristic-0.1.0", List.of("elevated_amount")));
+        String json = """
+                {"cardId":"tok_card_1","customerId":"c-001","amount":129.90,"currency":"EUR",
+                 "merchantCategory":"5411","country":"PL","deviceId":"dev-1","occurredAt":"%s"}"""
+                .formatted(sentOccurredAt);
+
+        String created = mockMvc.perform(post("/api/v1/transactions").with(client(CLIENT, "transactions:write"))
+                        .contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.occurredAt").value(storedOccurredAt))
+                .andExpect(jsonPath("$.scoringStatus").value("SCORED"))
+                .andReturn().getResponse().getContentAsString();
+        String id = JsonPath.read(created, "$.id");
+
+        String read = mockMvc.perform(get("/api/v1/transactions/" + id).with(client(CLIENT, "transactions:read")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fraudScore").doesNotExist())
+                .andExpect(jsonPath("$.scoringStatus").doesNotExist())
+                .andExpect(jsonPath("$.scoreReasons").doesNotExist())
+                .andReturn().getResponse().getContentAsString();
+
+        for (String field : List.of("id", "cardId", "customerId", "currency", "merchantCategory",
+                "country", "deviceId", "occurredAt", "createdAt")) {
+            assertThat((Object) JsonPath.read(read, "$." + field)).as(field)
+                    .isEqualTo(JsonPath.read(created, "$." + field));
+        }
+        assertThat(new BigDecimal(JsonPath.read(read, "$.amount").toString()))
+                .isEqualByComparingTo(new BigDecimal(JsonPath.read(created, "$.amount").toString()));
     }
 
     @Test

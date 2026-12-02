@@ -43,6 +43,18 @@ Status codes: `401` when no token or an invalid token is sent, `403` when a vali
 lacks the scope or the route is not allow-listed. An invalid token is rejected with `401`
 **even on the public probes**, so probes should send no `Authorization` header at all.
 
+## Create response vs. later reads
+
+The `201` body of `POST /api/v1/transactions` is the stored record, so a later
+`GET /api/v1/transactions/{id}` returns the same values, with these caveats:
+
+- **Timestamps** (`occurredAt`, `createdAt`) are kept to the **microsecond**: finer input is
+  rounded half-up (`…56.1234565Z` → `…56.123457Z`) and both responses show the rounded value.
+- **Amounts** are equal as numbers, not as text: the column has scale 4, so `129.90` reads
+  back as `129.9000`.
+- **The score** (`fraudScore`, `scoringStatus`, `scoreReasons`) appears only in the create
+  response; it is not persisted yet (see ADR 0004), so reads omit it.
+
 ## Error responses
 
 Every `400` caused by the request document is an RFC 9457 problem
