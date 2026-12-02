@@ -51,3 +51,18 @@ jobs:
         run: |
           uv export --frozen --no-hashes --format requirements-txt > /tmp/requirements.txt
           uvx pip-audit --no-deps --disable-pip -r /tmp/requirements.txt
+      - name: Container image starts and passes its healthcheck
+        run: |
+          docker build -t fraudfort/scoring:ci .
+          docker run -d --name scoring-smoke -p 127.0.0.1:8000:8000 fraudfort/scoring:ci
+          for _ in $(seq 1 30); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' scoring-smoke)
+            [ "$status" = healthy ] && break
+            [ "$(docker inspect --format '{{.State.Running}}' scoring-smoke)" = true ] || break
+            sleep 2
+          done
+          echo "health: $status"
+          curl -fsS -X POST http://127.0.0.1:8000/score -H 'Content-Type: application/json' \
+            -d '{"card_id":"c","customer_id":"c","amount":1000.00,"currency":"EUR","merchant_category":"5411","country":"PL","device_id":"d","occurred_at":"2026-06-10T12:00:00Z"}' \
+            | grep -q '"elevated_amount"' || { docker logs scoring-smoke; exit 1; }
+          [ "$status" = healthy ] || { docker logs scoring-smoke; exit 1; }

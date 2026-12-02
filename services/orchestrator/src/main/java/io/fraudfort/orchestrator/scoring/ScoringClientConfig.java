@@ -23,6 +23,10 @@ class ScoringClientConfig {
     @Bean
     RestClient scoringRestClient(RestClient.Builder builder, ScoringProperties props) {
         HttpClient httpClient = HttpClient.newBuilder()
+                // The JDK client defaults to HTTP/2 and, on plain http://, sends an
+                // "Upgrade: h2c" request. uvicorn rejects the upgrade and drops the body,
+                // so /score answers 422 and every call would fall back to UNAVAILABLE.
+                .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(props.connectTimeout())
                 .build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);

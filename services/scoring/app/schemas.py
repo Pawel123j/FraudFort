@@ -2,7 +2,7 @@
 
 These Pydantic models ARE the API contract the Spring orchestrator codes against
 (see services/orchestrator ScoreRequest/ScoreResponse DTOs). Field names are
-snake_case on the wire; the orchestrator maps them with @JsonNaming.
+snake_case on the wire; the orchestrator maps them with explicit @JsonProperty.
 """
 
 from __future__ import annotations
@@ -24,7 +24,14 @@ class ScoreRequest(BaseModel):
     )
     card_id: str = Field(min_length=1, max_length=64)
     customer_id: str = Field(min_length=1, max_length=64)
-    amount: float = Field(ge=0, description="Transaction amount in the given currency.")
+    amount: float = Field(
+        ge=0,
+        description=(
+            "Transaction amount in major units of `currency` (129.90 EUR is sent as "
+            "129.90, not as 12990 minor units). Sent by the orchestrator as a JSON "
+            "number, possibly with trailing zeros or an exponent (1000.0000, 1E+3)."
+        ),
+    )
     currency: str = Field(pattern=r"^[A-Z]{3}$", description="ISO 4217.")
     merchant_category: str = Field(pattern=r"^[0-9]{4}$", description="4-digit MCC.")
     country: str = Field(pattern=r"^[A-Z]{2}$", description="ISO 3166-1 alpha-2.")

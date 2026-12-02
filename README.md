@@ -7,6 +7,12 @@ a Spring Boot orchestrator, a Python ML scoring service, Kafka streaming, MLflow
 drift monitoring (PSI/KS/JS), Prometheus/Grafana observability, Docker Compose for local development
 and Kubernetes manifests for deploy.
 
+**What runs today.** The target architecture below is built stage by stage (see Roadmap). In
+the code now: the orchestrator's authenticated transaction API (JWT scopes, per-client data
+ownership, PostgreSQL via Flyway) and the scoring service it calls synchronously. The scoring
+service runs a transparent **rule-based** `HeuristicModel` behind the `ScoringModel` interface:
+no trained model, MLflow, Kafka, decision engine, analyst panel or dashboards exist yet.
+
 ---
 
 ## Architecture
@@ -90,6 +96,27 @@ scoring distributions over time and raises alerts when distributional drift exce
 
 > Status: stage 1 in progress. After stage 1 lands, the orchestrator + Postgres + Redis are runnable.
 
+### Verify the build first (no Docker, no identity provider)
+
+Requires JDK 21 on `PATH` and [uv](https://docs.astral.sh/uv/) (it installs Python 3.12
+from `services/scoring/.python-version`). These run the Java↔Python scoring contract
+tests from a clean checkout; nothing else needs to be running.
+
+```bash
+# Scoring service (Python): expect "13 passed"
+cd services/scoring && uv sync --frozen && uv run --frozen python -m pytest
+
+# Orchestrator side of the contract (Java): expect BUILD SUCCESSFUL
+cd ../orchestrator && ./gradlew test --tests '*ScoringClientTest' --tests '*ScoringClientConfigTest' --tests '*ScoringPropertiesTest'
+```
+
+The full orchestrator suite (`./gradlew test`) also needs a running Docker daemon
+(Testcontainers starts PostgreSQL).
+
+For a scripted three-minute walkthrough on synthetic data, see [docs/demo.md](docs/demo.md).
+
+### Run the stack
+
 ```bash
 # 1. Copy environment defaults and fill in the REQUIRED values in .env:
 #    POSTGRES_PASSWORD and REDIS_PASSWORD (no defaults; generate with
@@ -97,7 +124,11 @@ scoring distributions over time and raises alerts when distributional drift exce
 #    FRAUDFORT_JWT_ISSUER_URI and FRAUDFORT_JWT_AUDIENCE (your identity provider).
 cp .env.example .env
 
-# 2. Bring up infra (Postgres + Redis)
+# 2. Bring up Postgres, Redis and the scoring service (its image is built locally;
+#    behind a TLS-intercepting proxy that build fails with "invalid peer certificate"
+#    because the proxy's CA is not in the image: then start only the infra with
+#    `docker compose up -d postgres redis` and run the scorer with uv, see
+#    services/scoring/README.md)
 docker compose up -d
 
 # 3. Run the orchestrator (from services/orchestrator/). Spring does not read .env,
@@ -130,8 +161,9 @@ curl -X POST http://localhost:8080/api/v1/transactions \
 ```
 FraudFort/
 ├── docs/
-│   ├── architecture.md          # high-level design
-│   ├── runbook.md               # local dev commands
+│   ├── architecture.md          # high-level design          [planned]
+│   ├── runbook.md               # local dev commands        [planned]
+│   ├── demo.md                  # 3-minute local demo (synthetic data)
 │   └── adr/                     # architecture decision records
 ├── services/
 │   ├── orchestrator/            # Spring Boot — main API + decision engine
@@ -143,6 +175,7 @@ FraudFort/
 │   ├── prometheus/                                                  # [stage 8]
 │   ├── grafana/                                                     # [stage 8]
 │   └── k8s/                                                         # [stage 8]
+├── scripts/demo/               # local-only demo token helper
 ├── shared/contracts/            # OpenAPI specs (Transaction, ...)
 ├── ml/                          # MLflow integration                    [stage 7]
 ├── docker-compose.yml
