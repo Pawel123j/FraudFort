@@ -39,9 +39,9 @@ default) to the create request.
 Timeouts are `java.time.Duration` values. Always give a unit (`ms`, `s`, or ISO-8601
 such as `PT2S`): a **bare number is read as milliseconds**, so
 `FRAUDFORT_SCORING_READ_TIMEOUT=2` means 2 ms — every call would then time out and
-fall back — not 2 seconds. Both timeouts must be positive: a zero or negative
-`read-timeout` makes every call fall back, and a zero `connect-timeout` stops the
-service from starting.
+fall back — not 2 seconds. Both timeouts must be positive: a zero or negative value
+stops the service from starting with
+`fraudfort.scoring.<property> must be a positive duration`.
 
 ## Tests
 
