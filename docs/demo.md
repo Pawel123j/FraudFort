@@ -10,8 +10,9 @@ Everything runs locally on synthetic data. No real identity provider, no externa
 Requires Docker, JDK 21 and [uv](https://docs.astral.sh/uv/). From the repository root:
 
 ```bash
-# 1. Infra with throwaway passwords (synthetic, local only)
-export POSTGRES_PASSWORD=demo-only-pg REDIS_PASSWORD=demo-only-redis
+# 1. Infra with throwaway passwords, generated per demo and never written down
+export POSTGRES_PASSWORD=$(python3 -c "import secrets; print(secrets.token_urlsafe(24))")
+export REDIS_PASSWORD=$(python3 -c "import secrets; print(secrets.token_urlsafe(24))")
 docker compose up -d postgres redis
 
 # 2. Real scoring service (rule-based HeuristicModel)
