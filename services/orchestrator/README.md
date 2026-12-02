@@ -36,6 +36,13 @@ transaction is still stored and returned with `"scoringStatus": "UNAVAILABLE"` a
 So a slow scorer adds at most about `connect-timeout + read-timeout` (≈ 1.2 s by
 default) to the create request.
 
+Timeouts are `java.time.Duration` values. Always give a unit (`ms`, `s`, or ISO-8601
+such as `PT2S`): a **bare number is read as milliseconds**, so
+`FRAUDFORT_SCORING_READ_TIMEOUT=2` means 2 ms — every call would then time out and
+fall back — not 2 seconds. Both timeouts must be positive: a zero or negative
+`read-timeout` makes every call fall back, and a zero `connect-timeout` stops the
+service from starting.
+
 ## Tests
 
 ```bash
