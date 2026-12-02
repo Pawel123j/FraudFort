@@ -107,6 +107,8 @@ cd ../orchestrator && ./gradlew test --tests '*ScoringClientTest' --tests '*Scor
 The full orchestrator suite (`./gradlew test`) also needs a running Docker daemon
 (Testcontainers starts PostgreSQL).
 
+For a scripted three-minute walkthrough on synthetic data, see [docs/demo.md](docs/demo.md).
+
 ### Run the stack
 
 ```bash
@@ -155,6 +157,7 @@ FraudFort/
 ├── docs/
 │   ├── architecture.md          # high-level design          [planned]
 │   ├── runbook.md               # local dev commands        [planned]
+│   ├── demo.md                  # 3-minute local demo (synthetic data)
 │   └── adr/                     # architecture decision records
 ├── services/
 │   ├── orchestrator/            # Spring Boot — main API + decision engine
@@ -166,6 +169,7 @@ FraudFort/
 │   ├── prometheus/                                                  # [stage 8]
 │   ├── grafana/                                                     # [stage 8]
 │   └── k8s/                                                         # [stage 8]
+├── scripts/demo/               # local-only demo token helper
 ├── shared/contracts/            # OpenAPI specs (Transaction, ...)
 ├── ml/                          # MLflow integration                    [stage 7]
 ├── docker-compose.yml
