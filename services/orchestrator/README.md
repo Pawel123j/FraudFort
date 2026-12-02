@@ -20,6 +20,22 @@ docker compose up -d
 curl http://localhost:8080/actuator/health
 ```
 
+## Scoring service call
+
+`POST /api/v1/transactions` scores each transaction synchronously by calling the
+scoring service (`fraudfort.scoring.base-url`, env `SCORING_BASE_URL`). The call never
+fails the request: if the scorer is down, answers with an error, or is too slow, the
+transaction is still stored and returned with `"scoringStatus": "UNAVAILABLE"` and no
+`fraudScore`.
+
+| Property | Default | Meaning |
+|---|---|---|
+| `fraudfort.scoring.connect-timeout` | `200ms` | Time allowed to open the TCP connection. |
+| `fraudfort.scoring.read-timeout` | `1s` | Deadline for the **whole response** (headers and body) once the request is sent — not an idle time between reads. A scorer that answers in time but stalls mid-body still falls back. |
+
+So a slow scorer adds at most about `connect-timeout + read-timeout` (≈ 1.2 s by
+default) to the create request.
+
 ## Tests
 
 ```bash
