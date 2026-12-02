@@ -7,6 +7,12 @@ a Spring Boot orchestrator, a Python ML scoring service, Kafka streaming, MLflow
 drift monitoring (PSI/KS/JS), Prometheus/Grafana observability, Docker Compose for local development
 and Kubernetes manifests for deploy.
 
+**What runs today.** The target architecture below is built stage by stage (see Roadmap). In
+the code now: the orchestrator's authenticated transaction API (JWT scopes, per-client data
+ownership, PostgreSQL via Flyway) and the scoring service it calls synchronously. The scoring
+service runs a transparent **rule-based** `HeuristicModel` behind the `ScoringModel` interface:
+no trained model, MLflow, Kafka, decision engine, analyst panel or dashboards exist yet.
+
 ---
 
 ## Architecture
