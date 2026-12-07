@@ -13,7 +13,9 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -78,6 +80,8 @@ class ScoringClientTest {
         assertThat(result.fraudScore()).isEqualTo(0.82);
         assertThat(result.modelVersion()).isEqualTo("heuristic-0.1.0");
         assertThat(result.reasons()).containsExactly("high_amount", "off_hours_utc");
+        assertThat(result.scoredAt()).isEqualTo(Instant.parse("2026-06-10T02:30:00Z"));
+        assertThat(result.failure()).isNull();
         server.verify();
     }
 
@@ -92,6 +96,55 @@ class ScoringClientTest {
         assertThat(result.status()).isEqualTo("UNAVAILABLE");
         assertThat(result.fraudScore()).isNull();
         assertThat(result.reasons()).isEmpty();
+        assertThat(result.failure()).isEqualTo("HTTP_503");
+        server.verify();
+    }
+
+    /** The persisted failure names the cause category, never the scorer's body. */
+    @Test
+    void unreachableScorerIsRecordedAsConnectionFailure() {
+        ScoringClient unreachable = new ScoringClient(RestClient.builder()
+                .baseUrl("http://127.0.0.1:1").build());
+
+        ScoreResult result = unreachable.score(sampleTransaction());
+
+        assertThat(result.status()).isEqualTo("UNAVAILABLE");
+        assertThat(result.failure()).isEqualTo("CONNECTION_FAILED");
+    }
+
+    @Test
+    void timeoutIsRecordedAsTimeout() {
+        RestClientException timeout = new ResourceAccessException("I/O error",
+                new java.net.http.HttpTimeoutException("request timed out"));
+
+        assertThat(ScoringClient.failureCategory(timeout)).isEqualTo("TIMEOUT");
+    }
+
+    /**
+     * The outcome is stored, so a scorer cannot make the orchestrator persist unbounded text:
+     * an oversized model version or reason list is not a usable score.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"version", "reason", "count"})
+    void oversizedFreeTextIsNotStoredAsScore(String what) {
+        String longText = "x".repeat(ScoringClient.MAX_TEXT_LENGTH + 1);
+        String version = what.equals("version") ? longText : "heuristic-0.1.0";
+        String reasons = switch (what) {
+            case "reason" -> "[\"" + longText + "\"]";
+            case "count" -> java.util.stream.IntStream.rangeClosed(0, ScoringClient.MAX_REASONS)
+                    .mapToObj(i -> "\"r" + i + "\"")
+                    .collect(java.util.stream.Collectors.joining(",", "[", "]"));
+            default -> "[]";
+        };
+        server.expect(requestTo("http://scoring.test/score"))
+                .andRespond(withSuccess("""
+                        {"fraud_score": 0.4, "model_version": "%s", "reasons": %s, "scored_at": "2026-06-10T02:30:00Z"}
+                        """.formatted(version, reasons), MediaType.APPLICATION_JSON));
+
+        ScoreResult result = client.score(sampleTransaction());
+
+        assertThat(result.status()).isEqualTo("UNAVAILABLE");
+        assertThat(result.failure()).isEqualTo("INVALID_RESPONSE");
         server.verify();
     }
 
@@ -180,6 +233,7 @@ class ScoringClientTest {
         ScoreResult result = client.score(sampleTransaction());
 
         assertThat(result.status()).isEqualTo(expectedStatus);
+        assertThat(result.failure()).isEqualTo(expectedStatus.equals("SCORED") ? null : "INVALID_SCORE");
         server.verify();
     }
 

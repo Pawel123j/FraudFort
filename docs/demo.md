@@ -38,7 +38,7 @@ until curl -sf localhost:8080/actuator/health; do sleep 2; done   # {"status":"U
 | 0:40 | *Result:* one cent across the threshold changes the score. | Run **A** (`999.99`) then **B** (`1000.00`) below. |
 | 1:30 | *Boundary:* what does a later read return? | Run **C** with the id from B. |
 | 2:15 | *Decision defended:* scoring never blocks intake. A slow, failing or out-of-contract scorer yields `UNAVAILABLE` within ~1.2 s, never a fake "0.0, no risk". | Point at the `scoringStatus` field. |
-| 2:40 | *Limitation question for the audience:* "The score is not persisted yet — what does that mean for an audit trail?" | — |
+| 2:40 | *Audit trail:* the outcome is stored with the transaction and cannot be rewritten; rows from before that change say `NOT_RECORDED` instead of a made-up score. | Restart the orchestrator (`kill %3`, step 4 again) and repeat **C**: same answer. |
 
 ```bash
 post() { curl -s -X POST localhost:8080/api/v1/transactions \
@@ -51,8 +51,9 @@ post 1000.00   # B -> "fraudScore":0.2,"scoringStatus":"SCORED","scoreReasons":[
 
 # C: read B back (paste its id)
 curl -s localhost:8080/api/v1/transactions/<id-from-B> -H "Authorization: Bearer $TOKEN"; echo
-# -> same id, amount (1000.0000), occurredAt and createdAt as in B; no fraudScore/scoringStatus:
-#    the score is returned at creation only and is not stored yet (ADR 0004, stage 3).
+# -> same id, amount (1000.0000), occurredAt and createdAt as in B, and the same stored outcome:
+#    "scoringStatus":"SCORED","fraudScore":0.2,"scoreReasons":["elevated_amount"],
+#    "scoringModelVersion":"heuristic-0.1.0","scoredAt":"..." (ADR 0005). The same after a restart.
 ```
 
 What to say about the model: it is the rule-based `HeuristicModel` behind the `ScoringModel`
@@ -74,7 +75,7 @@ seam. Nothing in this demo uses MLflow or a trained model; that is roadmap stage
 | `cardId`, `customerId`, `deviceId` | synthetic literals above (`tok_demo_*`, `demo-*`) — never a real PAN or person | `transactions` table (verbatim) | the owning client; analysts (`transactions:analyst`, not used here) |
 | `amount`, `currency`, MCC, country, `occurredAt` | synthetic literals | `transactions` table; sent to the scorer | owner; scorer (not stored there) |
 | `client_id` | token `sub` (`demo-client-a`) | `transactions.client_id` | never returned by the API; not sent to the scorer |
-| `fraudScore`, `scoreReasons` | scoring service | **not stored**; only in the `201` response | the caller of that one request |
+| `fraudScore`, `scoreReasons`, `scoringModelVersion`, `scoredAt`, `scoringFailure` | scoring service (failure: orchestrator's category of the outage) | `transactions` table, immutable (ADR 0005) | the owning client; analysts |
 | Access token | `demo_token.py`, 15-minute lifetime, scopes `transactions:write transactions:read` | shell variable only | the presenter's terminal; do not paste it on slides |
 | Signing key, JWKS | `demo_token.py` | `${TMPDIR:-/tmp}/fraudfort-demo/` (key `0600`), outside the repo | local machine; JWKS served on `127.0.0.1` only |
 | Logs | orchestrator / scorer stdout | terminal only | WARN lines carry the transaction id and failure type, never request fields or scorer bodies |

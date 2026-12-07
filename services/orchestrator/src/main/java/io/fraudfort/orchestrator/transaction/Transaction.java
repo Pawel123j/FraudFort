@@ -1,14 +1,19 @@
 package io.fraudfort.orchestrator.transaction;
 
+import io.fraudfort.orchestrator.scoring.ScoreResult;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Entity
@@ -50,6 +55,27 @@ public class Transaction {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    // --- Scoring outcome taken at intake (V3). All null on rows stored before V3. ---
+
+    @Column(name = "scoring_status", length = 16, updatable = false)
+    private String scoringStatus;
+
+    @Column(name = "fraud_score", updatable = false)
+    private Double fraudScore;
+
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(name = "score_reasons", columnDefinition = "text[]", updatable = false)
+    private String[] scoreReasons;
+
+    @Column(name = "scoring_model_version", length = 128, updatable = false)
+    private String scoringModelVersion;
+
+    @Column(name = "scored_at", updatable = false)
+    private Instant scoredAt;
+
+    @Column(name = "scoring_failure", length = 64, updatable = false)
+    private String scoringFailure;
+
     protected Transaction() {
         // for JPA
     }
@@ -74,6 +100,43 @@ public class Transaction {
         this.country = country;
         this.deviceId = deviceId;
         this.occurredAt = toStoredPrecision(occurredAt);
+    }
+
+    /**
+     * Records the scoring outcome taken at intake. Allowed once, before the row is stored;
+     * the columns are not updatable and a database trigger rejects later changes.
+     */
+    public void recordScore(ScoreResult score) {
+        if (score == null) {
+            throw new IllegalArgumentException("score is required");
+        }
+        if (scoringStatus != null) {
+            throw new IllegalStateException("Scoring outcome already recorded for transaction " + id);
+        }
+        scoringStatus = score.status();
+        if (score.available()) {
+            fraudScore = score.fraudScore();
+            scoreReasons = score.reasons().toArray(String[]::new);
+            scoringModelVersion = score.modelVersion();
+            scoredAt = toStoredPrecision(score.scoredAt());
+        } else {
+            scoringFailure = score.failure();
+        }
+    }
+
+    /**
+     * The scoring outcome recorded at intake, exactly as stored, or empty for a row stored
+     * before outcomes were persisted (nothing was recorded, so nothing is reconstructed).
+     */
+    public Optional<ScoreResult> recordedScore() {
+        if (scoringStatus == null) {
+            return Optional.empty();
+        }
+        if (ScoreResult.STATUS_SCORED.equals(scoringStatus)) {
+            return Optional.of(ScoreResult.scored(fraudScore, scoringModelVersion,
+                    scoreReasons == null ? List.of() : List.of(scoreReasons), scoredAt));
+        }
+        return Optional.of(ScoreResult.unavailable(scoringFailure));
     }
 
     @PrePersist

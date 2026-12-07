@@ -44,13 +44,12 @@ public class TransactionController {
     @PostMapping
     public ResponseEntity<TransactionResponse> create(@Valid @RequestBody CreateTransactionRequest request,
                                                       Authentication authentication) {
-        ScoredTransaction result = service.create(request, ClientPrincipal.from(authentication));
+        Transaction created = service.create(request, ClientPrincipal.from(authentication));
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")
-                .buildAndExpand(result.transaction().getId())
+                .buildAndExpand(created.getId())
                 .toUri();
-        return ResponseEntity.created(location)
-                .body(TransactionResponse.from(result.transaction(), result.score()));
+        return ResponseEntity.created(location).body(TransactionResponse.from(created));
     }
 
     @GetMapping("/{id}")

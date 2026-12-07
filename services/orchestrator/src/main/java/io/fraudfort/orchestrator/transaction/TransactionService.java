@@ -27,11 +27,11 @@ public class TransactionService {
      *
      * <p>Deliberately not {@code @Transactional}: scoring is an external HTTP call,
      * and we don't want it holding a pooled DB connection. We score first (the call
-     * falls back gracefully if the scorer is down), then persist via the repository's
-     * own transaction. The score itself is not persisted yet — that arrives with the
-     * decision record in stage 3.
+     * falls back gracefully if the scorer is down), then persist the transaction together
+     * with that outcome in one insert, so a stored transaction always carries the score,
+     * reasons and model version it was scored with, or the reason scoring was unavailable.
      */
-    public ScoredTransaction create(CreateTransactionRequest request, ClientPrincipal client) {
+    public Transaction create(CreateTransactionRequest request, ClientPrincipal client) {
         Transaction transaction = new Transaction(
                 UUID.randomUUID(),
                 client.clientId(),
@@ -45,8 +45,8 @@ public class TransactionService {
                 request.occurredAt()
         );
         ScoreResult score = scoringClient.score(transaction);
-        Transaction saved = repository.save(transaction);
-        return new ScoredTransaction(saved, score);
+        transaction.recordScore(score);
+        return repository.save(transaction);
     }
 
     @Transactional(readOnly = true)

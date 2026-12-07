@@ -28,8 +28,9 @@ transaction at intake, while keeping the ML model where it belongs and swappable
   `ScoreResult.unavailable()` (`scoringStatus = UNAVAILABLE`). Transaction intake is
   not coupled to scoring availability; the decision engine (stage 3) treats a
   missing score as its own case.
-- **Score not persisted in stage 2.** It is surfaced on the create response only;
-  persistence lands with the decision record (status + reason) in stage 3.
+- **Score not persisted in stage 2.** It is surfaced on the create response only.
+  *Superseded by [ADR 0005](0005-persist-scoring-outcome.md): the outcome is now stored
+  with the transaction.*
 
 ## Alternatives considered
 
