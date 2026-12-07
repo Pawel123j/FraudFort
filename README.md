@@ -12,6 +12,10 @@ the code now: the orchestrator's authenticated transaction API (JWT scopes, per-
 ownership, PostgreSQL via Flyway) and the scoring service it calls synchronously. The scoring
 service runs a transparent **rule-based** `HeuristicModel` behind the `ScoringModel` interface:
 no trained model, MLflow, Kafka, decision engine, analyst panel or dashboards exist yet.
+The scoring outcome taken at intake (score, reasons, rule-set version, or the reason the scorer
+was unavailable) is stored with the transaction and returned unchanged by every later read,
+also after a restart; older rows report `scoringStatus: NOT_RECORDED`
+([ADR 0005](docs/adr/0005-persist-scoring-outcome.md)).
 
 ---
 
@@ -151,6 +155,10 @@ curl -X POST http://localhost:8080/api/v1/transactions \
 > returned verbatim; the service neither validates nor masks it. Send a token or salted
 > hash that identifies the card — never the card number (PAN).
 >
+> Every response carries `scoringStatus`: `SCORED` (with `fraudScore`, `scoreReasons`,
+> `scoringModelVersion`, `scoredAt`), `UNAVAILABLE` (with `scoringFailure`, e.g. `TIMEOUT`) or
+> `NOT_RECORDED` for transactions stored before outcomes were persisted.
+>
 > `GET /api/v1/transactions` accepts `?sort=` only for `amount`, `currency`, `country`,
 > `merchantCategory`, `occurredAt` and `createdAt`; other properties return `400`.
 
@@ -164,7 +172,7 @@ FraudFort/
 │   ├── architecture.md          # high-level design          [planned]
 │   ├── runbook.md               # local dev commands        [planned]
 │   ├── demo.md                  # 3-minute local demo (synthetic data)
-│   └── adr/                     # architecture decision records
+│   └── adr/                     # architecture decision records (0005: stored scoring outcome)
 ├── services/
 │   ├── orchestrator/            # Spring Boot — main API + decision engine
 │   ├── scoring/                 # FastAPI — ML scoring                 [stage 2]

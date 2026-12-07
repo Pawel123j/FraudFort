@@ -192,8 +192,8 @@ class TransactionApiIntegrationTest {
     /**
      * The create response describes the stored record: a later GET returns the same value for
      * every record field. Amounts are compared numerically (the column has scale 4, so 129.90
-     * reads back as 129.9000). The score is the one documented difference: it is not persisted
-     * yet (ADR 0004), so GET omits it.
+     * reads back as 129.9000). The scoring outcome is stored with the transaction (V3), so
+     * GET returns the same score, reasons and model version as the create response.
      */
     @ParameterizedTest(name = "occurredAt {0}")
     @CsvSource({
@@ -221,13 +221,15 @@ class TransactionApiIntegrationTest {
 
         String read = mockMvc.perform(get("/api/v1/transactions/" + id).with(client(CLIENT, "transactions:read")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.fraudScore").doesNotExist())
-                .andExpect(jsonPath("$.scoringStatus").doesNotExist())
-                .andExpect(jsonPath("$.scoreReasons").doesNotExist())
+                .andExpect(jsonPath("$.fraudScore").value(0.2))
+                .andExpect(jsonPath("$.scoringStatus").value("SCORED"))
+                .andExpect(jsonPath("$.scoreReasons", contains("elevated_amount")))
+                .andExpect(jsonPath("$.scoringModelVersion").value("heuristic-0.1.0"))
                 .andReturn().getResponse().getContentAsString();
 
         for (String field : List.of("id", "cardId", "customerId", "currency", "merchantCategory",
-                "country", "deviceId", "occurredAt", "createdAt")) {
+                "country", "deviceId", "occurredAt", "createdAt",
+                "scoringStatus", "fraudScore", "scoreReasons", "scoringModelVersion")) {
             assertThat((Object) JsonPath.read(read, "$." + field)).as(field)
                     .isEqualTo(JsonPath.read(created, "$." + field));
         }
