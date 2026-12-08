@@ -204,4 +204,4 @@ FraudFort/
 
 ## License
 
-MIT (to be added).
+MIT — see [LICENSE](LICENSE).
