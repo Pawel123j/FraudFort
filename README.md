@@ -204,4 +204,4 @@ FraudFort/
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+All rights reserved. © 2026 Paweł Jankowicz. No use, copying, modification or distribution without written permission. See [LICENSE](LICENSE).
