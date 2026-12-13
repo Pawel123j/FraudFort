@@ -49,6 +49,11 @@ services:
       context: ./services/scoring
     image: fraudfort/scoring:dev
     container_name: fraudfort-scoring
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
     ports:
       - "127.0.0.1:${SCORING_PORT:-8000}:8000"
