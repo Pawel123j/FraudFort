@@ -54,7 +54,17 @@ jobs:
       - name: Container image starts and passes its healthcheck
         run: |
           docker build -t fraudfort/scoring:ci .
-          docker run -d --name scoring-smoke -p 127.0.0.1:8000:8000 fraudfort/scoring:ci
+          docker run -d --name scoring-smoke --read-only --cap-drop ALL \
+            --security-opt no-new-privileges:true -p 127.0.0.1:8000:8000 fraudfort/scoring:ci
+          docker exec scoring-smoke python -c '
+          import os
+          from pathlib import Path
+          fields = dict(line.split(":", 1) for line in Path("/proc/self/status").read_text().splitlines())
+          assert os.geteuid() != 0
+          assert int(fields["CapEff"], 16) == 0
+          assert int(fields["NoNewPrivs"]) == 1
+          assert os.statvfs("/app").f_flag & os.ST_RDONLY
+          '
           for _ in $(seq 1 30); do
             status=$(docker inspect --format '{{.State.Health.Status}}' scoring-smoke)
             [ "$status" = healthy ] && break
