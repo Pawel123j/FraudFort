@@ -1,6 +1,7 @@
 package io.fraudfort.orchestrator.transaction.api;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import io.fraudfort.orchestrator.decision.DecisionOutcome;
 import io.fraudfort.orchestrator.scoring.ScoreResult;
 import io.fraudfort.orchestrator.transaction.Transaction;
 
@@ -23,6 +24,11 @@ import java.util.UUID;
  *   <li>{@code NOT_RECORDED}: the transaction was stored before outcomes were persisted.
  *       Nothing was kept, so no score, reasons, version or failure is shown.</li>
  * </ul>
+ * <p>{@code decision} is {@code APPROVED}, {@code REVIEW} or {@code BLOCKED} with
+ * {@code decisionReasons} and {@code decisionPolicyVersion}, or {@code NOT_RECORDED} for rows
+ * stored before the decision engine existed. {@code intakeChannel} is {@code API} or
+ * {@code KAFKA}; {@code sourceEventId} is the producer's event id for {@code KAFKA}.
+ *
  * Fields that do not apply are omitted.
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -42,7 +48,12 @@ public record TransactionResponse(
         List<String> scoreReasons,
         String scoringModelVersion,
         Instant scoredAt,
-        String scoringFailure
+        String scoringFailure,
+        String decision,
+        List<String> decisionReasons,
+        String decisionPolicyVersion,
+        String intakeChannel,
+        String sourceEventId
 ) {
     /** Status of a transaction stored before scoring outcomes were persisted. */
     public static final String NOT_RECORDED = "NOT_RECORDED";
@@ -50,6 +61,7 @@ public record TransactionResponse(
     public static TransactionResponse from(Transaction tx) {
         Optional<ScoreResult> recorded = tx.recordedScore();
         ScoreResult score = recorded.orElse(null);
+        DecisionOutcome decision = tx.recordedDecision().orElse(null);
         return new TransactionResponse(
                 tx.getId(),
                 tx.getCardId(),
@@ -66,7 +78,12 @@ public record TransactionResponse(
                 score == null || !score.available() ? null : score.reasons(),
                 score == null ? null : score.modelVersion(),
                 score == null ? null : score.scoredAt(),
-                score == null ? null : score.failure()
+                score == null ? null : score.failure(),
+                decision == null ? NOT_RECORDED : decision.decision().name(),
+                decision == null ? null : decision.reasons(),
+                decision == null ? null : decision.policyVersion(),
+                tx.getIntakeChannel() == null ? null : tx.getIntakeChannel().name(),
+                tx.getSourceEventId()
         );
     }
 }

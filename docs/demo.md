@@ -45,8 +45,9 @@ post() { curl -s -X POST localhost:8080/api/v1/transactions \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d "{\"cardId\":\"tok_demo_card_1\",\"customerId\":\"demo-cust-1\",\"amount\":$1,\"currency\":\"EUR\",\"merchantCategory\":\"5411\",\"country\":\"PL\",\"deviceId\":\"demo-dev-1\",\"occurredAt\":\"2026-06-10T12:34:56.1234565Z\"}"; echo; }
 
-post 999.99    # A -> "fraudScore":0.0,"scoringStatus":"SCORED","scoreReasons":[]
+post 999.99    # A -> "fraudScore":0.0,"scoringStatus":"SCORED","scoreReasons":[],"decision":"APPROVED"
 post 1000.00   # B -> "fraudScore":0.2,"scoringStatus":"SCORED","scoreReasons":["elevated_amount"]
+               #      "decision":"APPROVED","decisionReasons":["score_below_review_threshold"]
                #      "occurredAt":"2026-06-10T12:34:56.123457Z" (stored precision: microseconds)
 
 # C: read B back (paste its id)
@@ -55,6 +56,9 @@ curl -s localhost:8080/api/v1/transactions/<id-from-B> -H "Authorization: Bearer
 #    "scoringStatus":"SCORED","fraudScore":0.2,"scoreReasons":["elevated_amount"],
 #    "scoringModelVersion":"heuristic-0.1.0","scoredAt":"..." (ADR 0005). The same after a restart.
 ```
+
+For the whole stack (Kafka, decision engine, analyst panel, drift monitor) see "Run the whole
+stack" in the README and [e2e.md](e2e.md).
 
 What to say about the model: it is the rule-based `HeuristicModel` behind the `ScoringModel`
 seam. Nothing in this demo uses MLflow or a trained model; that is roadmap stage 7.

@@ -1,0 +1,3 @@
+"""Synthetic transaction generator for FraudFort (stage 4)."""
+
+__version__ = "0.1.0"

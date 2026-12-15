@@ -126,3 +126,4 @@ coverage/
 .idea/
 Thumbs.db
 .DS_Store
+e2e-summary.json

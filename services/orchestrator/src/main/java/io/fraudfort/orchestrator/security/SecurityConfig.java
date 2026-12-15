@@ -31,6 +31,10 @@ import java.util.Collection;
  *       {@code transactions:read} for GET. Object-level authorization (a client sees only
  *       its own transactions unless it has {@code transactions:analyst}) is enforced in
  *       {@code TransactionService}.</li>
+ *   <li>Analyst API ({@code /api/v1/alerts}, {@code /api/v1/transactions/{id}/review},
+ *       {@code /api/v1/monitoring/**}) needs {@code transactions:analyst}.</li>
+ *   <li>The analyst panel's static files ({@code /panel/**}) are public: they hold no data, and
+ *       every call they make needs the analyst's bearer token. Strict CSP: same-origin only.</li>
  *   <li>Actuator: health/info are public probes; metrics/prometheus need
  *       {@code SCOPE_metrics:read}. Anything else is denied.</li>
  * </ul>
@@ -46,12 +50,20 @@ public class SecurityConfig {
                 .httpBasic(basic -> basic.disable())
                 .formLogin(form -> form.disable())
                 .logout(logout -> logout.disable())
+                .headers(headers -> headers.contentSecurityPolicy(csp -> csp.policyDirectives(
+                        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+                                + "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")))
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/v1/transactions")
                         .hasAuthority("SCOPE_transactions:write")
                         .requestMatchers(HttpMethod.GET, "/api/v1/transactions", "/api/v1/transactions/*")
                         .hasAuthority("SCOPE_transactions:read")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/alerts", "/api/v1/monitoring/drift")
+                        .hasAuthority("SCOPE_transactions:analyst")
+                        .requestMatchers("/api/v1/transactions/*/review")
+                        .hasAuthority("SCOPE_transactions:analyst")
+                        .requestMatchers(HttpMethod.GET, "/panel", "/panel/", "/panel/*").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers("/actuator/metrics", "/actuator/metrics/**", "/actuator/prometheus")
                         .hasAuthority("SCOPE_metrics:read")

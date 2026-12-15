@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FraudFort · Analyst panel</title>
+  <link rel="stylesheet" href="panel.css">
+  <script type="module" src="panel.js"></script>
+</head>
+<body>
+  <header>
+    <h1>FraudFort <span class="muted">analyst panel</span></h1>
+    <p class="notice">Demo on synthetic data. Scores come from a rule-based heuristic, not a trained model.</p>
+  </header>
+
+  <section id="auth" aria-labelledby="auth-title">
+    <h2 id="auth-title">Access token</h2>
+    <p class="muted">Paste a bearer token with scope <code>transactions:analyst</code>
+      (local demo: <code>scripts/demo/demo_token.py --sub analyst-1 --scope "transactions:read transactions:analyst"</code>).
+      It is kept in this tab's session storage only.</p>
+    <form id="token-form">
+      <label for="token">Token</label>
+      <input id="token" name="token" type="password" autocomplete="off" required>
+      <button type="submit">Connect</button>
+      <button type="button" id="logout">Forget token</button>
+    </form>
+    <p id="auth-status" role="status"></p>
+  </section>
+
+  <nav aria-label="Views">
+    <button type="button" class="tab" data-view="OPEN" aria-pressed="true">Open alerts</button>
+    <button type="button" class="tab" data-view="REVIEWED" aria-pressed="false">Reviewed</button>
+    <button type="button" class="tab" data-view="MONITORING" aria-pressed="false">Model &amp; drift</button>
+    <button type="button" id="refresh">Refresh</button>
+  </nav>
+
+  <main>
+    <section id="alerts-view">
+      <p id="alerts-summary" role="status"></p>
+      <table id="alerts">
+        <thead>
+          <tr>
+            <th scope="col">Received</th>
+            <th scope="col">Decision</th>
+            <th scope="col">Score</th>
+            <th scope="col">Why</th>
+            <th scope="col">Amount</th>
+            <th scope="col">Country / MCC</th>
+            <th scope="col">Channel</th>
+            <th scope="col">Analyst verdict</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <section id="monitoring-view" hidden>
+      <p id="drift-status" role="status"></p>
+      <dl id="drift-metrics"></dl>
+      <h3>Model health (current window)</h3>
+      <dl id="model-health"></dl>
+    </section>
+  </main>
+</body>
+</html>

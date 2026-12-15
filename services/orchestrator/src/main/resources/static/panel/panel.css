@@ -1,0 +1,25 @@
+:root { font-family: system-ui, sans-serif; color: #1d2433; background: #f6f7f9; }
+body { margin: 0 auto; max-width: 1200px; padding: 1rem 1.5rem 3rem; }
+h1 { margin: 0.2rem 0; font-size: 1.5rem; }
+h2 { font-size: 1.05rem; margin: 0.5rem 0; }
+.muted { color: #5b6475; font-weight: normal; }
+.notice { background: #fff6d6; border: 1px solid #e6c95c; padding: 0.4rem 0.6rem; border-radius: 4px; }
+section#auth { background: #fff; padding: 0.6rem 1rem; border-radius: 6px; border: 1px solid #dde1e8; }
+form { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+input[type=password], input[type=text] { flex: 1; min-width: 14rem; padding: 0.35rem; }
+nav { margin: 1rem 0; display: flex; gap: 0.4rem; }
+button { padding: 0.35rem 0.8rem; border: 1px solid #9aa3b5; border-radius: 4px; background: #fff; cursor: pointer; }
+button[aria-pressed=true] { background: #1d2433; color: #fff; }
+button.fraud { border-color: #b3261e; color: #b3261e; }
+button.legit { border-color: #1f7a3a; color: #1f7a3a; }
+table { width: 100%; border-collapse: collapse; background: #fff; }
+th, td { text-align: left; padding: 0.4rem; border-bottom: 1px solid #e6e9ef; vertical-align: top; font-size: 0.9rem; }
+.badge { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 3px; font-size: 0.8rem; font-weight: 600; }
+.badge.BLOCKED, .badge.DRIFT, .badge.FRAUD { background: #fde2e0; color: #8c1d18; }
+.badge.REVIEW, .badge.INSUFFICIENT_DATA { background: #fff0c2; color: #7a5800; }
+.badge.APPROVED, .badge.OK, .badge.LEGIT { background: #dcf3e2; color: #14532d; }
+.reasons { margin: 0; padding-left: 1rem; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 1rem; background: #fff; padding: 0.8rem; border-radius: 6px; }
+dt { font-weight: 600; }
+dd { margin: 0; }
+.error { color: #b3261e; }
