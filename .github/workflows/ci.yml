@@ -31,8 +31,56 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      # Testcontainers (Postgres) uses the runner's Docker daemon.
+      # Testcontainers (Postgres, Kafka) uses the runner's Docker daemon.
       - run: ./gradlew test --no-daemon
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22"
+      - name: Analyst panel helpers (node --test)
+        run: node --test src/test/panel/*.test.mjs
+
+  python-services:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        service: [tx-generator, drift-monitor]
+    defaults:
+      run:
+        working-directory: services/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --frozen
+      - run: uv run --frozen python -m pytest -q
+      - name: Dependency audit (locked versions)
+        run: |
+          uv export --frozen --no-hashes --format requirements-txt > /tmp/requirements.txt
+          uvx pip-audit --no-deps --disable-pip -r /tmp/requirements.txt
+
+  # Whole stack from a clean checkout: generator -> Kafka -> orchestrator -> scoring -> PostgreSQL
+  # -> analyst API/panel -> drift monitor, all in containers, with fixed expected results.
+  e2e-stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: scripts/e2e/run_e2e.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-summary
+          path: e2e-summary.json
+          if-no-files-found: ignore
 
   scoring:
     runs-on: ubuntu-latest

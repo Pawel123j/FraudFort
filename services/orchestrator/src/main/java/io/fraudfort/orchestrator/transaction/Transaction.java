@@ -1,8 +1,12 @@
 package io.fraudfort.orchestrator.transaction;
 
+import io.fraudfort.orchestrator.decision.Decision;
+import io.fraudfort.orchestrator.decision.DecisionOutcome;
 import io.fraudfort.orchestrator.scoring.ScoreResult;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
@@ -76,6 +80,28 @@ public class Transaction {
     @Column(name = "scoring_failure", length = 64, updatable = false)
     private String scoringFailure;
 
+    // --- Decision taken at intake (V4). Null on rows stored before V4. ---
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "decision", length = 16, updatable = false)
+    private Decision decision;
+
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(name = "decision_reasons", columnDefinition = "text[]", updatable = false)
+    private String[] decisionReasons;
+
+    @Column(name = "decision_policy_version", length = 64, updatable = false)
+    private String decisionPolicyVersion;
+
+    /** API or KAFKA. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "intake_channel", length = 8, nullable = false, updatable = false)
+    private IntakeChannel intakeChannel = IntakeChannel.API;
+
+    /** Producer-side event id (KAFKA only); used to drop redelivered events. */
+    @Column(name = "source_event_id", length = 64, updatable = false)
+    private String sourceEventId;
+
     protected Transaction() {
         // for JPA
     }
@@ -100,6 +126,44 @@ public class Transaction {
         this.country = country;
         this.deviceId = deviceId;
         this.occurredAt = toStoredPrecision(occurredAt);
+    }
+
+    /** Marks this transaction as received from the event stream, with the producer's event id. */
+    public void receivedFromEvent(String eventId) {
+        if (eventId == null || eventId.isBlank()) {
+            throw new IllegalArgumentException("eventId is required for KAFKA intake");
+        }
+        this.intakeChannel = IntakeChannel.KAFKA;
+        this.sourceEventId = eventId;
+    }
+
+    /** Records the decision taken at intake. Allowed once; the database rejects later changes. */
+    public void recordDecision(DecisionOutcome outcome) {
+        if (outcome == null) {
+            throw new IllegalArgumentException("decision is required");
+        }
+        if (decision != null) {
+            throw new IllegalStateException("Decision already recorded for transaction " + id);
+        }
+        decision = outcome.decision();
+        decisionReasons = outcome.reasons().toArray(String[]::new);
+        decisionPolicyVersion = outcome.policyVersion();
+    }
+
+    /** The decision recorded at intake, or empty for a row stored before decisions existed. */
+    public Optional<DecisionOutcome> recordedDecision() {
+        if (decision == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new DecisionOutcome(decision, List.of(decisionReasons), decisionPolicyVersion));
+    }
+
+    public IntakeChannel getIntakeChannel() {
+        return intakeChannel;
+    }
+
+    public String getSourceEventId() {
+        return sourceEventId;
     }
 
     /**

@@ -1,0 +1,21 @@
+[project]
+name = "fraudfort-drift-monitor"
+version = "0.1.0"
+description = "FraudFort model and drift monitor: PSI / KS / Jensen-Shannon on fraud-score windows, model health summary."
+requires-python = ">=3.12"
+dependencies = [
+    "psycopg[binary]>=3.2,<4.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.3",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-ra -q"

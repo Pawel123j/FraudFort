@@ -36,7 +36,27 @@ spring:
           # Opcjonalnie: jawny JWKS, gdy discovery wystawcy jest niedostępne.
           jwk-set-uri: ${FRAUDFORT_JWT_JWK_SET_URI:}
 
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: fraudfort-orchestrator
+      auto-offset-reset: earliest
+      # Offsets are committed after the record is stored (listener ack mode BATCH/RECORD default);
+      # redelivery after a crash is absorbed by the eventId idempotency check.
+      enable-auto-commit: false
+
 fraudfort:
+  kafka:
+    # Event intake (stage 4). Off unless the broker is part of the stack (docker-compose sets it).
+    enabled: ${FRAUDFORT_KAFKA_ENABLED:false}
+    topic: ${FRAUDFORT_KAFKA_TOPIC:fraudfort.transactions.v1}
+    client-id: kafka:tx-generator
+  decision:
+    # Decision policy (stage 3): score >= block -> BLOCKED, score >= review -> REVIEW,
+    # amount >= review-amount -> at least REVIEW, scorer unavailable -> REVIEW.
+    review-threshold: 0.40
+    block-threshold: 0.70
+    review-amount: 10000
   security:
     jwt:
       audience: ${FRAUDFORT_JWT_AUDIENCE:}
