@@ -1,6 +1,6 @@
 plugins {
     java
-    id("org.springframework.boot") version "4.0.6"
+    id("org.springframework.boot") version "4.0.11"
     id("io.spring.dependency-management") version "1.1.7"
 }
 
@@ -19,6 +19,11 @@ repositories {
 }
 
 dependencies {
+    constraints {
+        // Transitive through kafka-clients; remove once the Spring Boot BOM or Kafka catches up.
+        implementation("at.yawk.lz4:lz4-java:1.16.0") { because("CVE-2026-106451") }
+        implementation("org.xerial.snappy:snappy-java:1.1.10.13") { because("CVE-2026-93451, CVE-2026-108106") }
+    }
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
@@ -43,7 +48,7 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.springframework.boot:spring-boot-starter-security-test")
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
-    // Spring Boot 4.0.6 manages testcontainers.version (2.0.5) but the
+    // Spring Boot 4.0.11 manages testcontainers.version (2.0.5) but the
     // dependency-management plugin doesn't propagate it to the individual
     // modules, so import the Testcontainers BOM explicitly at the same version.
     // Testcontainers 2.0 also renamed every module with a "testcontainers-" prefix.
